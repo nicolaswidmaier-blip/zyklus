@@ -73,6 +73,13 @@ header.top{display:flex;justify-content:space-between;align-items:baseline;gap:1
 .phase-pill{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:.9rem}
 .phase-pill i{width:10px;height:10px;border-radius:50%;display:inline-block}
 
+/* Heutiges Befinden */
+.bef{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.bef>div{display:grid;grid-template-columns:minmax(96px,38%) 1fr;gap:12px;padding:10px 14px;border-top:1px solid var(--line)}
+.bef>div:first-child{border-top:0}
+.bef dt{color:var(--muted);font-size:.9rem}
+.bef dd{margin:0;font-weight:700;min-width:0;overflow-wrap:anywhere}
+
 /* Calendar */
 .cal-head{display:flex;justify-content:space-between;align-items:center}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
@@ -139,14 +146,15 @@ nav.tabs button[aria-current="page"]{color:var(--period);font-weight:700}
 
 <script>
 const KEY='zyklustagebuch-v1';
-const APP_VERSION='1.1';
-const APP_DATE='2026-11-09';
+const APP_VERSION='1.4';
+const APP_DATE='2026-12-16';
 const CATS=[
  {id:'schmerzen',label:'Schmerzen',multi:true,opts:['Krämpfe','Kopfschmerzen','Rückenschmerzen']},
+ {id:'krampf',label:'Stärke der Krämpfe',multi:false,opts:['Keine','Leicht','Mäßig','Stark','Sehr stark','Kaum auszuhalten']},
  {id:'koerper',label:'Körper',multi:true,opts:['Blähungen','Brustspannen','Akne']},
- {id:'stimmung',label:'Stimmung',multi:true,opts:['Glücklich','Traurig','Gereizt','Ängstlich']},
- {id:'energie',label:'Energie',multi:false,opts:['Niedrig','Mittel','Hoch']},
- {id:'verdauung',label:'Verdauung',multi:true,opts:['Durchfall','Verstopfung','Übelkeit']},
+ {id:'stimmung',label:'Stimmung',multi:true,opts:['Glücklich','Ausgeglichen','Motiviert','Selbstbewusst','Verliebt','Sensibel','Weinerlich','Traurig','Gereizt','Wütend','Ängstlich','Gestresst','Antriebslos','Stimmungsschwankungen']},
+ {id:'energie',label:'Energie',multi:false,opts:['Niedrig','Normal','Hoch']},
+ {id:'verdauung',label:'Verdauung',multi:true,opts:['Normal','Durchfall','Verstopfung','Übelkeit','Blähungen']},
  {id:'schlaf',label:'Schlaf',multi:false,opts:['Gut','Schlecht','Unruhig']},
  {id:'ausfluss',label:'Ausfluss',multi:false,opts:['Trocken','Cremig','Wässrig','Spinnbar']},
  {id:'libido',label:'Libido',multi:false,opts:['Niedrig','Normal','Hoch']},
@@ -185,6 +193,7 @@ let S=null;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.days||!S.settings) S=demo();
 S.settings.custom=S.settings.custom||[];
+for(const e of Object.values(S.days)){const en=e.tags?.energie;if(en&&en[0]==='Mittel')e.tags.energie=['Normal']}
 let storageOk=true;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){storageOk=false}}
 function applyTheme(){const t=S.settings.theme;if(t==='system')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',t)}
@@ -291,7 +300,6 @@ function vHome(){
   const fw=[add(nextOv,-5),add(nextOv,1)];
   const daysTo=st.nextStart?diff(t,st.nextStart):null;
   const e=S.days[t];
-  const todayTags=e?Object.values(e.tags||{}).flat():[];
   const fl=flags(st);
   return `<div class="stack">
   ${demoBanner()}
@@ -301,12 +309,22 @@ function vHome(){
   <div class="facts">
     <div><div class="label">Nächste Periode</div><div class="v num">${late?(daysTo===0?'heute fällig':`${-daysTo} Tg. überfällig`):`in ${daysTo} Tg.`}</div><div class="muted">${fmt(st.nextStart,{weekday:'short',day:'numeric',month:'short'})}</div></div>
     <div><div class="label">Eisprung (geschätzt)</div><div class="v">${fmt(nextOv,{day:'numeric',month:'short'})}</div><div class="muted">${diff(t,nextOv)===0?'heute':'in '+diff(t,nextOv)+' Tg.'}</div></div>
-    <div><div class="label">Fruchtbares Fenster</div><div class="v">${fmt(fw[0])} – ${fmt(fw[1])}</div><div class="muted">${info.fertile?'jetzt':'Schätzung'}</div></div>
-    <div><div class="label">Heutiges Befinden</div><div class="v" style="font-size:1rem">${todayTags.length?esc(todayTags.slice(0,4).join(', ')):'noch nichts eingetragen'}</div></div>
+    <div style="grid-column:1/-1"><div class="label">Fruchtbares Fenster</div><div class="v">${fmt(fw[0])} – ${fmt(fw[1])}</div><div class="muted">${info.fertile?'jetzt':'Schätzung'}</div></div>
   </div>
-  <div class="row"><button class="btn primary" data-act="track-today">Heute eintragen</button>${!e?.flow?'<button class="btn" data-act="period-today">Periode hat heute begonnen</button>':''}</div>
+  <section class="stack-s"><div class="label">Heutiges Befinden</div>${befinden(e)}</section>
+  <div class="row"><button class="btn primary" data-act="track-today">${e?'Eintrag bearbeiten':'Heute eintragen'}</button>${!e?.flow?'<button class="btn" data-act="period-today">Periode hat heute begonnen</button>':''}</div>
   <p class="muted" style="font-size:.85rem">Eisprung und fruchtbare Tage sind Schätzungen aus dem Kalender. Sie sind keine sichere Verhütungsmethode.</p>
   </div>`;
+}
+
+function befinden(e){
+  const rows=[];
+  if(e?.flow) rows.push(['Blutung',FLOWS.find(f=>f[0]===e.flow)[1]]);
+  const cats=[...CATS,{id:'eigene',label:'Eigene Symptome'}];
+  for(const c of cats){const v=e?.tags?.[c.id];if(v?.length)rows.push([c.label,v.join(', ')])}
+  if(e?.note?.trim()) rows.push(['Notiz',e.note.trim()]);
+  if(!rows.length) return '<p class="muted">Für heute ist noch nichts eingetragen.</p>';
+  return `<dl class="bef">${rows.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 }
 
 /* ---------- Calendar ---------- */
@@ -377,7 +395,7 @@ function vAnalyse(){
   const lens=st.cycles.map(c=>c.len);
   // symptom frequency
   const cnt={};let tracked=0;
-  for(const [k,e] of Object.entries(S.days)){const tags=Object.entries(e.tags||{}).filter(([c])=>!['energie','schlaf','ausfluss','libido'].includes(c)).flatMap(([,v])=>v);if(tags.length)tracked++;tags.forEach(t=>cnt[t]=(cnt[t]||0)+1)}
+  for(const [k,e] of Object.entries(S.days)){const tags=Object.entries(e.tags||{}).filter(([c])=>!['energie','schlaf','ausfluss','libido','krampf'].includes(c)).flatMap(([,v])=>v).filter(x=>x!=='Normal');if(tags.length)tracked++;tags.forEach(t=>cnt[t]=(cnt[t]||0)+1)}
   const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,6);
   const fmax=top.length?top[0][1]:1;
   const freq=top.map(([t,n])=>`<div class="bar-row"><span>${esc(t)}</span><div class="track"><div class="fill" style="width:${n/fmax*100}%"></div></div><span class="num">${n}×</span></div>`).join('');
@@ -392,9 +410,20 @@ function vAnalyse(){
   <div class="kpis"><div><div class="label">Ø Zyklus</div><div class="v num">${st.avgCycle}</div><div class="muted">Tage</div></div><div><div class="label">Ø Periode</div><div class="v num">${st.avgPeriod}</div><div class="muted">Tage</div></div><div><div class="label">Spanne</div><div class="v num">${Math.min(...lens)}–${Math.max(...lens)}</div><div class="muted">${lens.length} Zyklen</div></div></div>
   <section class="stack-s"><h2>Zykluslängen</h2><p class="muted" style="font-size:.88rem">Rot: Periode. Gestrichelt: 21 und 35 Tage, der übliche Bereich.</p><div class="bars">${bars}</div></section>
   <section class="stack-s"><h2>Häufigste Beschwerden</h2>${top.length?`<div class="bars freq">${freq}</div><p class="muted" style="font-size:.85rem">Aus ${tracked} Tagen mit Einträgen.</p>`:'<p class="muted">Noch keine Symptome eingetragen.</p>'}</section>
+  ${krampfSection(st)}
   <section class="stack-s"><h2>Stimmung nach Phase</h2><div class="tbl"><table><tbody>${moodRows}</tbody></table></div></section>
   <section class="stack-s"><h2>Blutungsstärke je Periode</h2><div class="tbl"><table><thead><tr><th>Beginn</th><th>Dauer</th><th>Verlauf (L/M/S)</th></tr></thead><tbody>${flowRows}</tbody></table></div></section>
   </div>`;
+}
+
+function krampfSection(st){
+  const LV=['Keine','Leicht','Mäßig','Stark','Sehr stark','Kaum auszuhalten'];
+  const by={};
+  for(const [k,e] of Object.entries(S.days)){const v=e.tags?.krampf?.[0];if(!v)continue;const inf=dayInfo(k,st);if(!inf)continue;const d=Math.min(inf.cd,8);(by[d]=by[d]||[]).push(LV.indexOf(v))}
+  const days=Object.keys(by).map(Number).sort((a,b)=>a-b);
+  if(!days.length) return '<section class="stack-s"><h2>Stärke der Krämpfe</h2><p class="muted">Noch keine Stärke eingetragen.</p></section>';
+  const rows=days.map(d=>{const a=avg(by[d]);return `<div class="bar-row"><span class="muted">${d===8?'Tag 8+':'Tag '+d}</span><div class="track"><div class="fill" style="width:${a/5*100}%;opacity:1;background:var(--period)"></div></div><span class="num">${a.toFixed(1)}</span></div>`}).join('');
+  return `<section class="stack-s"><h2>Stärke der Krämpfe</h2><p class="muted" style="font-size:.88rem">Durchschnitt je Zyklustag, 0 = keine, 5 = kaum auszuhalten.</p><div class="bars">${rows}</div></section>`;
 }
 
 /* ---------- More: knowledge + settings ---------- */
@@ -446,7 +475,7 @@ document.addEventListener('click',ev=>{
   if(d.td){const n=add(trackDate,+d.td);if(n<=todayKey()){trackDate=n;render()}return}
   if(d.flow!==undefined){const e=entry(trackDate);e.flow=d.flow||undefined;if(!e.flow)delete e.flow;tidy(trackDate);S.demo=false;save();render();flash();return}
   if(d.cat){const e=entry(trackDate);const c=CATS.find(x=>x.id===d.cat)||{multi:true};let a=e.tags[d.cat]||[];
-    if(a.includes(d.opt))a=a.filter(x=>x!==d.opt);else a=c.multi?[...a,d.opt]:[d.opt];
+    if(a.includes(d.opt))a=a.filter(x=>x!==d.opt);else if(!c.multi||d.opt==='Normal')a=[d.opt];else a=[...a.filter(x=>x!=='Normal'),d.opt];
     if(a.length)e.tags[d.cat]=a;else delete e.tags[d.cat];tidy(trackDate);save();render();flash();return}
   if(d.themeSet){S.settings.theme=d.themeSet;save();render();return}
   const act=d.act;
